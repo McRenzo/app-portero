@@ -14,14 +14,15 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#2e7d32", 
+        "backgroundColor": "#2e7d32",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
-      "package": "com.cafeteria.asistencia", 
+      "package": "com.cafeteria.asistencia",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "plugins": [
@@ -39,6 +40,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "87280827-9ec1-4bbc-8297-1ab21c91115e"
+      }
     }
   }
 }
