@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Asistencia Cafetería",
+    "slug": "asistencia-cafeteria",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "appportero",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.cafeteria.asistencia"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#2e7d32", 
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
+      },
+      "package": "com.cafeteria.asistencia", 
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      "expo-camera",
+      "expo-image-picker",
+      "expo-sharing",
+      "expo-file-system"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
