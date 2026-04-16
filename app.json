@@ -35,10 +35,7 @@
           "backgroundColor": "#ffffff"
         }
       ],
-      "expo-camera",
-      "expo-image-picker",
-      "expo-sharing",
-      "expo-file-system"
+      "expo-camera"
     ],
     "experiments": {
       "typedRoutes": true
