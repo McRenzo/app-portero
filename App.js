@@ -1,36 +1,56 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as ImagePicker from 'expo-image-picker';
-import * as Sharing from 'expo-sharing';
-import { useEffect, useState, useRef } from 'react'; // Agregado useRef
+// 1. IMPORTACIONES (Ordenadas por origen: React, Librerías, Componentes locales)
+import { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
     Image,
+    Modal,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
-    View,
-    Modal // Agregado Modal
+    View
 } from 'react-native';
-import ViewShot from 'react-native-view-shot'; // Agregado
-import QRCode from 'react-native-qrcode-svg'; // Agregado
+
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
+import * as Sharing from 'expo-sharing';
+import QRCode from 'react-native-qrcode-svg';
+import ViewShot from 'react-native-view-shot';
+
 import { supabase } from './supabaseClient';
 
+import { KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard } from 'react-native';
+import { Ionicons } from '@expo/vector-icons'; // Iconos estándar de Expo
+
+// =========================================================
+// 2. COMPONENTE PRINCIPAL (App)
+// =========================================================
 export default function App() {
     const [session, setSession] = useState(null);
     const [userRole, setUserRole] = useState(null);
     const [view, setView] = useState('login');
     const [trabajadorAEditar, setTrabajadorAEditar] = useState(null);
-    const [trabajadorParaCarnet, setTrabajadorParaCarnet] = useState(null); // Nuevo estado
+    const [trabajadorParaCarnet, setTrabajadorParaCarnet] = useState(null);
 
-    if (!session) return <LoginScreen onLogin={(sess, role) => { setSession(sess); setUserRole(role); setView('menu'); }} />;
+    if (!session) {
+        return (
+            <LoginScreen
+                onLogin={(sess, role) => {
+                    setSession(sess);
+                    setUserRole(role);
+                    setView('menu');
+                }}
+            />
+        );
+    }
 
     return (
         <View style={styles.container}>
+            {/* CABECERA */}
             <View style={styles.header}>
                 <View>
                     <Text style={styles.headerTitle}>SISTEMA DE ASISTENCIA</Text>
@@ -41,6 +61,7 @@ export default function App() {
                 </TouchableOpacity>
             </View>
 
+            {/* VISTA DINÁMICA */}
             <View style={{ flex: 1 }}>
                 {view === 'menu' && <Menu userRole={userRole} setView={setView} />}
                 {view === 'scanner' && <ScannerComponent onBack={() => setView('menu')} />}
@@ -55,7 +76,7 @@ export default function App() {
                 {view === 'registro' && (
                     <RegistroPersonal
                         edicion={trabajadorAEditar}
-                        onSuccess={(t) => setTrabajadorParaCarnet(t)} // Captura el trabajador guardado
+                        onSuccess={(t) => setTrabajadorParaCarnet(t)}
                         onBack={() => {
                             setView(trabajadorAEditar ? 'gestion' : 'menu');
                             setTrabajadorAEditar(null);
@@ -66,16 +87,20 @@ export default function App() {
 
             {/* MODAL PARA EL CARNET DIGITAL */}
             <Modal visible={!!trabajadorParaCarnet} animationType="slide" transparent={true}>
-                <CarnetModal 
-                    trabajador={trabajadorParaCarnet} 
-                    onClose={() => setTrabajadorParaCarnet(null)} 
+                <CarnetModal
+                    trabajador={trabajadorParaCarnet}
+                    onClose={() => setTrabajadorParaCarnet(null)}
                 />
             </Modal>
         </View>
     );
 }
 
-// --- COMPONENTE CARNET DIGITAL (NUEVO) ---
+// =========================================================
+// 3. COMPONENTES DE PANTALLAS
+// =========================================================
+
+// --- PANTALLA: CARNET MODAL ---
 const CarnetModal = ({ trabajador, onClose }) => {
     const viewShotRef = useRef();
 
@@ -100,21 +125,17 @@ const CarnetModal = ({ trabajador, onClose }) => {
                             <Text style={styles.carnetHeaderText}>FOTOCHECK DE ACCESO</Text>
                             <Text style={styles.carnetHeaderSub}>CAFETERÍA</Text>
                         </View>
-                        
                         <Image source={{ uri: trabajador.foto_url }} style={styles.carnetFoto} />
-                        
                         <Text style={styles.carnetNombre}>{trabajador.nombre_completo.toUpperCase()}</Text>
                         <Text style={styles.carnetDni}>DNI: {trabajador.dni}</Text>
                         <View style={[styles.badge, { backgroundColor: trabajador.nivel === 'primaria' ? '#4CAF50' : '#aa3bff' }]}>
                             <Text style={styles.badgeText}>{trabajador.nivel.toUpperCase()}</Text>
                         </View>
-
                         <View style={styles.qrBox}>
                             <QRCode value={trabajador.id} size={110} />
                         </View>
                     </View>
                 </ViewShot>
-
                 <TouchableOpacity style={styles.btnDescargar} onPress={descargarCarnet}>
                     <Text style={styles.btnText}>📥 GUARDAR / COMPARTIR</Text>
                 </TouchableOpacity>
@@ -126,8 +147,7 @@ const CarnetModal = ({ trabajador, onClose }) => {
     );
 };
 
-// --- RESTO DE PANTALLAS (Con ajustes menores para conectar el carnet) ---
-
+// --- PANTALLA: LOGIN ---
 const LoginScreen = ({ onLogin }) => {
     const [user, setUser] = useState('');
     const [pass, setPass] = useState('');
@@ -144,17 +164,64 @@ const LoginScreen = ({ onLogin }) => {
     };
 
     return (
-        <View style={[styles.center, {backgroundColor: '#1a1a1a'}]}>
-            <Text style={styles.title}>Panel Cafetería</Text>
-            <TextInput placeholder="Usuario" style={styles.input} onChangeText={setUser} autoCapitalize="none" placeholderTextColor="#888" />
-            <TextInput placeholder="Contraseña" style={styles.input} secureTextEntry onChangeText={setPass} placeholderTextColor="#888" />
-            <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
-                {loading ? <ActivityIndicator color="white" /> : <Text style={styles.btnText}>ENTRAR</Text>}
-            </TouchableOpacity>
-        </View>
+        <KeyboardAvoidingView 
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            style={{ flex: 1 }}
+        >
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+                <View style={styles.loginContainer}>
+                    {/* Icono Principal / Logo */}
+                    <View style={styles.loginLogoContainer}>
+                        <Ionicons name="cafe" size={80} color="#2e7d32" />
+                    </View>
+
+                    <Text style={styles.loginTitle}>Panel Cafetería</Text>
+                    <Text style={styles.loginSubTitle}>Control de Asistencia</Text>
+                    
+                    {/* Input de Usuario */}
+                    <View style={styles.inputWrapper}>
+                        <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
+                        <TextInput 
+                            placeholder="Usuario" 
+                            style={styles.loginInput} 
+                            onChangeText={setUser} 
+                            autoCapitalize="none" 
+                            placeholderTextColor="#888" 
+                        />
+                    </View>
+
+                    {/* Input de Contraseña */}
+                    <View style={styles.inputWrapper}>
+                        <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
+                        <TextInput 
+                            placeholder="Contraseña" 
+                            style={styles.loginInput} 
+                            secureTextEntry 
+                            onChangeText={setPass} 
+                            placeholderTextColor="#888" 
+                        />
+                    </View>
+                    
+                    <TouchableOpacity 
+                        style={styles.loginButton} 
+                        onPress={handleLogin} 
+                        disabled={loading}
+                    >
+                        {loading ? (
+                            <ActivityIndicator color="white" />
+                        ) : (
+                            <Text style={styles.loginButtonText}>INICIAR SESIÓN</Text>
+                        )}
+                    </TouchableOpacity>
+
+                    <Text style={styles.loginFooter}>v1.2.0 - 2026</Text>
+                </View>
+            </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
     );
 };
 
+// --- PANTALLA: MENÚ PRINCIPAL ---
 const Menu = ({ userRole, setView }) => (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 15 }}>
         <TouchableOpacity style={styles.card} onPress={() => setView('scanner')}>
@@ -176,6 +243,7 @@ const Menu = ({ userRole, setView }) => (
     </ScrollView>
 );
 
+// --- PANTALLA: REGISTRO DE PERSONAL ---
 const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
     const [nombre, setNombre] = useState(edicion ? edicion.nombre_completo : '');
     const [dni, setDni] = useState(edicion ? edicion.dni : '');
@@ -202,7 +270,7 @@ const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
                 url = supabase.storage.from('fotos_personal').getPublicUrl(fileName).data.publicUrl;
             }
             const body = { nombre_completo: nombre, dni, nivel, foto_url: url };
-            
+
             let resultado;
             if (edicion) {
                 const { data, error } = await supabase.from('trabajadores').update(body).eq('id', edicion.id).select().single();
@@ -215,17 +283,19 @@ const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
             }
 
             Alert.alert("Éxito", "Guardado correctamente", [
-                { text: "OK", onPress: () => {
-                    onSuccess(resultado); // Muestra el carnet
-                    onBack();
-                }}
+                {
+                    text: "OK", onPress: () => {
+                        onSuccess(resultado);
+                        onBack();
+                    }
+                }
             ]);
         } catch (e) { Alert.alert("Error", e.message); } finally { setLoading(false); }
     };
 
     return (
         <ScrollView contentContainerStyle={{ padding: 20 }}>
-            <Text style={[styles.subTitle, {color: '#333'}]}>{edicion ? 'Editar Personal' : 'Nuevo Personal'}</Text>
+            <Text style={[styles.subTitle, { color: '#333' }]}>{edicion ? 'Editar Personal' : 'Nuevo Personal'}</Text>
             <TextInput value={nombre} placeholder="Nombre" style={styles.input} onChangeText={setNombre} placeholderTextColor="#888" />
             <TextInput value={dni} placeholder="DNI" style={styles.input} keyboardType="numeric" onChangeText={setDni} placeholderTextColor="#888" />
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
@@ -243,7 +313,7 @@ const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
     );
 };
 
-// ... (Las funciones ScannerComponent, GestionPersonal y ReportesScreen se mantienen igual a tu código previo) ...
+// --- PANTALLA: ESCÁNER ---
 const ScannerComponent = ({ onBack }) => {
     const [permission, requestPermission] = useCameraPermissions();
     const [scanned, setScanned] = useState(false);
@@ -275,10 +345,62 @@ const ScannerComponent = ({ onBack }) => {
 
     const registrar = async (tipo) => {
         if (!trabajador?.id) return;
-        await supabase.from('asistencia').insert([{ trabajador_id: trabajador.id, tipo }]);
-        Alert.alert("Listo", tipo.toUpperCase() + " registrada");
-        setTrabajador(null);
-        setScanned(false);
+
+        try {
+            // 1. Definir el rango de hoy (00:00:00 a 23:59:59)
+            const inicioDia = new Date();
+            inicioDia.setHours(0, 0, 0, 0);
+            const finDia = new Date();
+            finDia.setHours(23, 59, 59, 999);
+
+            // 2. Consultar todos los registros del trabajador para hoy
+            const { data: registrosHoy, error: errorConsulta } = await supabase
+                .from('asistencia')
+                .select('tipo')
+                .eq('trabajador_id', trabajador.id)
+                .gte('fecha_hora', inicioDia.toISOString())
+                .lte('fecha_hora', finDia.toISOString());
+
+            if (errorConsulta) throw errorConsulta;
+
+            // Analizamos lo que ya hizo hoy
+            const yaEntro = registrosHoy.some(r => r.tipo === 'entrada');
+            const yaSalio = registrosHoy.some(r => r.tipo === 'salida');
+
+            // 3. VALIDACIONES LÓGICAS
+            if (tipo === 'entrada') {
+                if (yaEntro) {
+                    Alert.alert("Aviso", "Este trabajador ya registró su ENTRADA hoy.");
+                    return;
+                }
+            }
+
+            if (tipo === 'salida') {
+                if (!yaEntro) {
+                    Alert.alert("Acceso Denegado", "No se puede registrar SALIDA sin haber registrado una ENTRADA primero.");
+                    return;
+                }
+                if (yaSalio) {
+                    Alert.alert("Aviso", "Este trabajador ya registró su SALIDA hoy.");
+                    return;
+                }
+            }
+
+            // 4. Si pasa las validaciones, procedemos a insertar
+            const { error: errorInsert } = await supabase
+                .from('asistencia')
+                .insert([{ trabajador_id: trabajador.id, tipo }]);
+
+            if (errorInsert) throw errorInsert;
+
+            Alert.alert("Éxito", `${tipo.toUpperCase()} registrada correctamente.`);
+            setTrabajador(null);
+            setScanned(false);
+
+        } catch (e) {
+            console.error(e);
+            Alert.alert("Error", "Ocurrió un problema al validar la asistencia.");
+        }
     };
 
     return (
@@ -294,7 +416,7 @@ const ScannerComponent = ({ onBack }) => {
             ) : (
                 <View style={styles.profileCard}>
                     {trabajador.foto_url && <Image source={{ uri: trabajador.foto_url }} style={styles.foto} />}
-                    <Text style={[styles.nombre, {color: '#333'}]}>{trabajador.nombre_completo || 'Cargando...'}</Text>
+                    <Text style={[styles.nombre, { color: '#333' }]}>{trabajador.nombre_completo || 'Cargando...'}</Text>
                     <View style={{ flexDirection: 'row', gap: 10, marginTop: 25 }}>
                         <TouchableOpacity style={[styles.btnAccion, { backgroundColor: '#4CAF50' }]} onPress={() => registrar('entrada')}>
                             <Text style={styles.btnText}>ENTRADA</Text>
@@ -315,6 +437,7 @@ const ScannerComponent = ({ onBack }) => {
     );
 };
 
+// --- PANTALLA: GESTIÓN DE PERSONAL ---
 const GestionPersonal = ({ onBack, setView, setTrabajadorAEditar }) => {
     const [lista, setLista] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -349,7 +472,7 @@ const GestionPersonal = ({ onBack, setView, setTrabajadorAEditar }) => {
 
     return (
         <View style={{ flex: 1, padding: 20 }}>
-            <Text style={[styles.subTitle, {color: '#333'}]}>Gestión de Personal</Text>
+            <Text style={[styles.subTitle, { color: '#333' }]}>Gestión de Personal</Text>
             {loading ? <ActivityIndicator color="#aa3bff" /> : (
                 <ScrollView>
                     {lista.map(item => (
@@ -375,6 +498,7 @@ const GestionPersonal = ({ onBack, setView, setTrabajadorAEditar }) => {
     );
 };
 
+// --- PANTALLA: REPORTES ---
 const ReportesScreen = ({ onBack }) => {
     const [registros, setRegistros] = useState([]);
     const [fecha, setFecha] = useState(new Date());
@@ -411,7 +535,7 @@ const ReportesScreen = ({ onBack }) => {
 
     return (
         <View style={{ flex: 1, padding: 20 }}>
-            <Text style={[styles.subTitle, {color: '#333'}]}>Reporte de Asistencia</Text>
+            <Text style={[styles.subTitle, { color: '#333' }]}>Reporte de Asistencia</Text>
             <TouchableOpacity style={styles.card} onPress={() => setShow(true)}>
                 <Text style={styles.cardText}>📅 Fecha: {fecha.toLocaleDateString()}</Text>
             </TouchableOpacity>
@@ -444,16 +568,123 @@ const ReportesScreen = ({ onBack }) => {
     );
 };
 
-// --- ESTILOS ACTUALIZADOS ---
+// =========================================================
+// 4. ESTILOS (Hoja de estilos completa)
+// =========================================================
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: '#f5f5f5' },
     header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 20, backgroundColor: '#2e7d32' },
     headerTitle: { color: 'white', fontWeight: 'bold' },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
-    title: { fontSize: 28, color: 'white', fontWeight: 'bold', marginBottom: 30 },
+    // --- ESTILOS DE LOGIN ---
+    center: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 30,
+        backgroundColor: '#f8f9fa' // Fondo claro y limpio
+    },
+    title: { 
+    fontSize: 32, 
+    color: '#2e7d32', // Verde como el header
+    fontWeight: '900', 
+    marginBottom: 10,
+    letterSpacing: 1
+},
     subTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 20 },
-    input: { backgroundColor: '#eee', color: '#333', width: '100%', padding: 15, borderRadius: 10, marginBottom: 15 },
-    button: { backgroundColor: '#aa3bff', padding: 15, borderRadius: 10, alignItems: 'center' },
+    input: { 
+    backgroundColor: '#ffffff', 
+    color: '#333', 
+    width: '100%', 
+    padding: 18, 
+    borderRadius: 15, // Más redondeado
+    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    // Sombra suave para que resalte
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+},
+    button: { 
+    backgroundColor: '#2e7d32', 
+    padding: 18, 
+    borderRadius: 15, 
+    alignItems: 'center',
+    width: '100%',
+    marginTop: 10,
+    elevation: 5
+},
+// --- ESTILOS ESPECÍFICOS DE LOGIN (PUNTO 3) ---
+    loginContainer: {
+        flex: 1,
+        backgroundColor: '#ffffff',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 35,
+    },
+    loginLogoContainer: {
+        backgroundColor: '#e8f5e9',
+        padding: 20,
+        borderRadius: 100,
+        marginBottom: 20,
+    },
+    loginTitle: {
+        fontSize: 30,
+        fontWeight: '900',
+        color: '#1a1a1a',
+        marginBottom: 5,
+    },
+    loginSubTitle: {
+        fontSize: 16,
+        color: '#666',
+        marginBottom: 40,
+    },
+    inputWrapper: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#f1f3f5',
+        borderRadius: 15,
+        marginBottom: 15,
+        paddingHorizontal: 15,
+        width: '100%',
+        height: 60,
+        borderWidth: 1,
+        borderColor: '#e9ecef',
+    },
+    inputIcon: {
+        marginRight: 10,
+    },
+    loginInput: {
+        flex: 1,
+        color: '#333',
+        fontSize: 16,
+    },
+    loginButton: {
+        backgroundColor: '#2e7d32',
+        width: '100%',
+        height: 60,
+        borderRadius: 15,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 10,
+        elevation: 4,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.2,
+        shadowRadius: 5,
+    },
+    loginButtonText: {
+        color: 'white',
+        fontSize: 18,
+        fontWeight: 'bold',
+        letterSpacing: 1,
+    },
+    loginFooter: {
+        marginTop: 50,
+        color: '#adb5bd',
+        fontSize: 12,
+    },
     btnText: { color: 'white', fontWeight: 'bold' },
     card: { backgroundColor: '#2a2a2a', padding: 15, borderRadius: 10, alignItems: 'center', marginBottom: 10 },
     cardText: { color: 'white', fontWeight: 'bold' },
@@ -471,7 +702,7 @@ const styles = StyleSheet.create({
     btnActive: { backgroundColor: '#aa3bff' },
     btnFoto: { backgroundColor: '#ddd', height: 150, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderStyle: 'dashed', borderWidth: 1, borderColor: '#aaa' },
     btnAccionMini: { padding: 10, backgroundColor: '#333', borderRadius: 8, marginLeft: 5 },
-    
+
     // --- ESTILOS DEL CARNET ---
     modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
     modalContent: { width: '90%', alignItems: 'center' },
