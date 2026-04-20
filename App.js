@@ -64,7 +64,7 @@ export default function App() {
             {/* VISTA DINÁMICA */}
             <View style={{ flex: 1 }}>
                 {view === 'menu' && <Menu userRole={userRole} setView={setView} />}
-                {view === 'scanner' && <ScannerComponent onBack={() => setView('menu')} />}
+                {view === 'scanner' && <ScannerComponent onBack={() => setView('menu')} session={session} />}
                 {view === 'reportes' && <ReportesScreen onBack={() => setView('menu')} />}
                 {view === 'gestion' && (
                     <GestionPersonal
@@ -75,8 +75,12 @@ export default function App() {
                 )}
                 {view === 'registro' && (
                     <RegistroPersonal
+                        session={session} // <--- PASAR ESTO
                         edicion={trabajadorAEditar}
-                        onSuccess={(t) => setTrabajadorParaCarnet(t)}
+                        onSuccess={(t) => {
+                            setTrabajadorParaCarnet(t);
+                            setView('menu'); // O la vista que desees
+                        }}
                         onBack={() => {
                             setView(trabajadorAEditar ? 'gestion' : 'menu');
                             setTrabajadorAEditar(null);
@@ -282,8 +286,8 @@ const Menu = ({ userRole, setView }) => (
 );
 
 // --- PANTALLA: REGISTRO DE PERSONAL ---
-const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
-    const [nombre, setNombre] = useState(edicion ? edicion.nombre_completo : '');
+const RegistroPersonal = ({ onBack, onSuccess, edicion = null, session }) => { // Agregamos session como prop
+    const [nombre, setNombre] = useState(edicion ? (edicion.nombre_completo || edicion.nombre) : '');
     const [dni, setDni] = useState(edicion ? edicion.dni : '');
     const [nivel, setNivel] = useState(edicion ? edicion.nivel : 'primaria');
     const [imagen, setImagen] = useState(edicion ? { uri: edicion.foto_url } : null);
@@ -291,45 +295,84 @@ const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
     const [nuevaFoto, setNuevaFoto] = useState(false);
 
     const seleccionarImagen = async () => {
-        let result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.5 });
-        if (!result.canceled) { setImagen(result.assets[0]); setNuevaFoto(true); }
+        let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.5
+        });
+        if (!result.canceled) {
+            setImagen(result.assets[0]);
+            setNuevaFoto(true);
+        }
     };
 
     const guardar = async () => {
-        if (!nombre || !dni || !imagen) return Alert.alert("Error", "Campos incompletos");
+        if (!nombre || !dni || !imagen) return Alert.alert("Error", "Completa todos los campos y la foto");
         setLoading(true);
+
         try {
-            let url = imagen.uri;
-            if (nuevaFoto) {
-                const fileName = `${Date.now()}.jpg`;
+            let publicUrl = imagen.uri;
+
+            // SOLO SUBIR SI ES UNA FOTO NUEVA (No una URL de internet)
+            if (nuevaFoto && imagen.uri) {
+                const fileName = `${Date.now()}-${dni}.jpg`;
                 const formData = new FormData();
-                formData.append('file', { uri: imagen.uri, name: fileName, type: 'image/jpeg' });
-                await supabase.storage.from('fotos_personal').upload(fileName, formData);
-                url = supabase.storage.from('fotos_personal').getPublicUrl(fileName).data.publicUrl;
-            }
-            const body = { nombre_completo: nombre, dni, nivel, foto_url: url };
 
-            let resultado;
+                // IMPORTANTE: Estructura correcta para subir desde React Native
+                formData.append('file', {
+                    uri: Platform.OS === 'ios' ? imagen.uri.replace('file://', '') : imagen.uri,
+                    name: fileName,
+                    type: 'image/jpeg',
+                });
+
+                const { data: uploadData, error: uploadError } = await supabase.storage
+                    .from('fotos_personal') // Asegúrate que este sea el nombre exacto en Supabase
+                    .upload(fileName, formData, {
+                        contentType: 'image/jpeg',
+                        upsert: true
+                    });
+
+                if (uploadError) throw uploadError;
+
+                // Obtener la URL pública real
+                const { data: urlData } = supabase.storage
+                    .from('fotos_personal')
+                    .getPublicUrl(fileName);
+
+                publicUrl = urlData.publicUrl;
+            }
+
+            // 2. INSERTAR O ACTUALIZAR EN LA TABLA
+            const payload = {
+                nombre_completo: nombre, // Revisa si en tu tabla es 'nombre' o 'nombre_completo'
+                dni: dni,
+                nivel: nivel, // Guardamos nivel en la columna cargo
+                foto_url: publicUrl,
+                creado_por: session?.usuario || 'admin_manual' // Auditoría
+            };
+
+            let res;
             if (edicion) {
-                const { data, error } = await supabase.from('trabajadores').update(body).eq('id', edicion.id).select().single();
-                if (error) throw error;
-                resultado = data;
+                res = await supabase.from('trabajadores').update(payload).eq('id', edicion.id).select().single();
             } else {
-                const { data, error } = await supabase.from('trabajadores').insert([body]).select().single();
-                if (error) throw error;
-                resultado = data;
+                res = await supabase.from('trabajadores').insert([payload]).select().single();
             }
 
-            Alert.alert("Éxito", "Guardado correctamente", [
-                {
-                    text: "OK", onPress: () => {
-                        onSuccess(resultado);
-                        onBack();
-                    }
-                }
-            ]);
-        } catch (e) { Alert.alert("Error", e.message); } finally { setLoading(false); }
+            if (res.error) throw res.error;
+
+            Alert.alert("Éxito", "Trabajador guardado correctamente");
+            onSuccess(res.data); // Esto dispara el carnet con la foto nueva
+
+        } catch (error) {
+            console.error("Error completo:", error);
+            Alert.alert("Error", error.message);
+        } finally {
+            setLoading(false);
+        }
     };
+
+    // ... resto del return (se mantiene igual)
 
     return (
         <ScrollView contentContainerStyle={{ padding: 20 }}>
@@ -352,23 +395,30 @@ const RegistroPersonal = ({ onBack, onSuccess, edicion = null }) => {
 };
 
 // --- PANTALLA: ESCÁNER ---
-const ScannerComponent = ({ onBack }) => {
+const ScannerComponent = ({ onBack, session }) => { // Agregamos session como prop
     const [permission, requestPermission] = useCameraPermissions();
     const [scanned, setScanned] = useState(false);
     const [trabajador, setTrabajador] = useState(null);
 
     if (!permission?.granted) return (
+
         <View style={styles.center}>
+
             <TouchableOpacity style={styles.button} onPress={requestPermission}>
+
                 <Text style={styles.btnText}>Permitir Cámara</Text>
+
             </TouchableOpacity>
+
         </View>
+
     );
 
     const handleScan = async ({ data }) => {
         if (scanned || !data) return;
         setScanned(true);
         try {
+            // Buscamos al trabajador por ID (el ID que viene del QR)
             const { data: t, error } = await supabase.from('trabajadores').select('*').eq('id', data).single();
             if (t && t.activo) {
                 setTrabajador(t);
@@ -385,13 +435,15 @@ const ScannerComponent = ({ onBack }) => {
         if (!trabajador?.id) return;
 
         try {
-            // 1. Definir el rango de hoy (00:00:00 a 23:59:59)
+            const ahora = new Date();
+
+            // Rango de hoy para comparar
             const inicioDia = new Date();
             inicioDia.setHours(0, 0, 0, 0);
             const finDia = new Date();
             finDia.setHours(23, 59, 59, 999);
 
-            // 2. Consultar todos los registros del trabajador para hoy
+            // 1. Validar registros previos usando TU columna 'fecha_hora'
             const { data: registrosHoy, error: errorConsulta } = await supabase
                 .from('asistencia')
                 .select('tipo')
@@ -401,43 +453,37 @@ const ScannerComponent = ({ onBack }) => {
 
             if (errorConsulta) throw errorConsulta;
 
-            // Analizamos lo que ya hizo hoy
-            const yaEntro = registrosHoy.some(r => r.tipo === 'entrada');
-            const yaSalio = registrosHoy.some(r => r.tipo === 'salida');
+            const yaEntro = registrosHoy?.some(r => r.tipo === 'entrada');
+            const yaSalio = registrosHoy?.some(r => r.tipo === 'salida');
 
-            // 3. VALIDACIONES LÓGICAS
-            if (tipo === 'entrada') {
-                if (yaEntro) {
-                    Alert.alert("Aviso", "Este trabajador ya registró su ENTRADA hoy.");
-                    return;
-                }
+            // Validaciones lógicas
+            if (tipo === 'entrada' && yaEntro) {
+                return Alert.alert("Aviso", "Ya registró su ENTRADA hoy.");
             }
-
             if (tipo === 'salida') {
-                if (!yaEntro) {
-                    Alert.alert("Acceso Denegado", "No se puede registrar SALIDA sin haber registrado una ENTRADA primero.");
-                    return;
-                }
-                if (yaSalio) {
-                    Alert.alert("Aviso", "Este trabajador ya registró su SALIDA hoy.");
-                    return;
-                }
+                if (!yaEntro) return Alert.alert("Error", "Debe marcar ENTRADA primero.");
+                if (yaSalio) return Alert.alert("Aviso", "Ya registró su SALIDA hoy.");
             }
 
-            // 4. Si pasa las validaciones, procedemos a insertar
+            // 2. INSERTAR (Coincidiendo exactamente con tu imagen)
             const { error: errorInsert } = await supabase
                 .from('asistencia')
-                .insert([{ trabajador_id: trabajador.id, tipo }]);
+                .insert([{
+                    trabajador_id: trabajador.id,
+                    tipo: tipo,
+                    fecha_hora: ahora.toISOString(),
+                    registrado_por: session?.usuario || 'Admin'
+                }]);
 
             if (errorInsert) throw errorInsert;
 
-            Alert.alert("Éxito", `${tipo.toUpperCase()} registrada correctamente.`);
+            Alert.alert("Éxito", `${tipo.toUpperCase()} guardada correctamente.`);
             setTrabajador(null);
             setScanned(false);
 
         } catch (e) {
-            console.error(e);
-            Alert.alert("Error", "Ocurrió un problema al validar la asistencia.");
+            console.error("DETALLE DEL ERROR:", e);
+            Alert.alert("Error", "Problema con la base de datos. Mira la terminal.");
         }
     };
 
@@ -549,10 +595,14 @@ const ReportesScreen = ({ onBack }) => {
         setLoading(true);
         const inicio = new Date(fecha); inicio.setHours(0, 0, 0, 0);
         const fin = new Date(fecha); fin.setHours(23, 59, 59, 999);
-        const { data } = await supabase.from('asistencia').select('fecha_hora, tipo, trabajadores(nombre_completo, dni, nivel)')
+
+        // CORRECCIÓN 1: Agregamos 'registrado_por' a la consulta
+        const { data } = await supabase.from('asistencia')
+            .select('fecha_hora, tipo, registrado_por, trabajadores(nombre_completo, dni, nivel)')
             .gte('fecha_hora', inicio.toISOString())
             .lte('fecha_hora', fin.toISOString())
             .order('fecha_hora', { ascending: false });
+
         setRegistros(data || []);
         setLoading(false);
     };
@@ -560,15 +610,30 @@ const ReportesScreen = ({ onBack }) => {
     const exportarExcel = async () => {
         if (registros.length === 0) return Alert.alert("Aviso", "No hay datos");
         try {
-            let csv = "\ufeffNombre;DNI;Nivel;Tipo;Fecha;Hora\n";
+            // CORRECCIÓN 2: Agregamos el encabezado "Validado Por"
+            let csv = "sep=;\n\ufeffNombre;DNI;Nivel;Tipo;Fecha;Hora;Validado Por\n";
+
             registros.forEach(r => {
                 const d = new Date(r.fecha_hora);
-                csv += `${r.trabajadores?.nombre_completo};${r.trabajadores?.dni};${r.trabajadores?.nivel};${r.tipo?.toUpperCase()};${d.toLocaleDateString()};${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}\n`;
+                const nombre = r.trabajadores?.nombre_completo || 'N/A';
+                const dni = r.trabajadores?.dni || 'N/A';
+                const nivel = r.trabajadores?.nivel || 'N/A';
+                const tipo = r.tipo?.toUpperCase() || 'N/A';
+                const fechaTexto = d.toLocaleDateString();
+                const horaTexto = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+                // Agregamos el dato de registrado_por al final de la línea
+                const validadoPor = r.registrado_por || 'Sistema';
+
+                csv += `${nombre};${dni};${nivel};${tipo};${fechaTexto};${horaTexto};${validadoPor}\n`;
             });
+
             const fileUri = FileSystem.cacheDirectory + 'Reporte_Asistencia.csv';
             await FileSystem.writeAsStringAsync(fileUri, csv, { encoding: 'utf8' });
             await Sharing.shareAsync(fileUri);
-        } catch (e) { Alert.alert("Error", "No se pudo compartir"); }
+        } catch (e) {
+            Alert.alert("Error", "No se pudo compartir");
+        }
     };
 
     return (
@@ -588,8 +653,12 @@ const ReportesScreen = ({ onBack }) => {
                         {registros.map((r, i) => (
                             <View key={i} style={styles.itemLista}>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={{ color: 'white', fontWeight: 'bold' }}>{r.trabajadores.nombre_completo}</Text>
-                                    <Text style={{ color: '#888', fontSize: 11 }}>{new Date(r.fecha_hora).toLocaleTimeString()}</Text>
+                                    <Text style={{ color: 'white', fontWeight: 'bold' }}>{r.trabajadores?.nombre_completo}</Text>
+                                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                                        <Text style={{ color: '#888', fontSize: 11 }}>{new Date(r.fecha_hora).toLocaleTimeString()}</Text>
+                                        {/* Opcional: Mostrar quién registró en la lista de la app */}
+                                        <Text style={{ color: '#666', fontSize: 11 }}>Registrado por: {r.registrado_por || 'Admin'}</Text>
+                                    </View>
                                 </View>
                                 <Text style={{ color: r.tipo === 'entrada' ? '#4CAF50' : '#FF9800', fontWeight: 'bold' }}>{r.tipo.toUpperCase()}</Text>
                             </View>
@@ -613,29 +682,29 @@ const CrearUsuariosScreen = ({ onBack }) => {
     const [loading, setLoading] = useState(false);
 
     const crear = async () => {
-    if (!nuevoUser || !nuevoPass) return Alert.alert("Error", "Completa todos los campos");
-    setLoading(true);
-    
-    try {
-        // Llamamos a la función segura que creaste en el paso 1 (registrar_usuario_seguro)
-        const { error } = await supabase.rpc('registrar_usuario_seguro', {
-            p_usuario: nuevoUser.trim().toLowerCase(),
-            p_password: nuevoPass.trim(),
-            p_rol: nuevoRol
-        });
+        if (!nuevoUser || !nuevoPass) return Alert.alert("Error", "Completa todos los campos");
+        setLoading(true);
 
-        if (error) {
-            Alert.alert("Error", "El usuario ya existe o hubo un error");
-        } else {
-            Alert.alert("Éxito", "Usuario creado con encriptación");
-            onBack();
+        try {
+            // Llamamos a la función segura que creaste en el paso 1 (registrar_usuario_seguro)
+            const { error } = await supabase.rpc('registrar_usuario_seguro', {
+                p_usuario: nuevoUser.trim().toLowerCase(),
+                p_password: nuevoPass.trim(),
+                p_rol: nuevoRol
+            });
+
+            if (error) {
+                Alert.alert("Error", "El usuario ya existe o hubo un error");
+            } else {
+                Alert.alert("Éxito", "Usuario creado con encriptación");
+                onBack();
+            }
+        } catch (err) {
+            Alert.alert("Error de conexión");
+        } finally {
+            setLoading(false);
         }
-    } catch (err) {
-        Alert.alert("Error de conexión");
-    } finally {
-        setLoading(false);
-    }
-};
+    };
 
     return (
         <View style={{ flex: 1, padding: 20, backgroundColor: '#fff' }}>
