@@ -23,14 +23,14 @@ import ViewShot from 'react-native-view-shot';
 
 import { supabase } from './supabaseClient';
 
-import { KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons'; // Iconos estándar de Expo
+import { Keyboard, KeyboardAvoidingView, Platform, TouchableWithoutFeedback } from 'react-native';
 
 // =========================================================
 // 2. COMPONENTE PRINCIPAL (App)
 // =========================================================
 export default function App() {
-    const [session, setSession] = useState(null);
+    const [session, setSession] = useState(null); // Ahora guardaremos el objeto del usuario aquí
     const [userRole, setUserRole] = useState(null);
     const [view, setView] = useState('login');
     const [trabajadorAEditar, setTrabajadorAEditar] = useState(null);
@@ -39,8 +39,8 @@ export default function App() {
     if (!session) {
         return (
             <LoginScreen
-                onLogin={(sess, role) => {
-                    setSession(sess);
+                onLogin={(userData, role) => {
+                    setSession(userData); // Guardamos los datos del usuario de la tabla
                     setUserRole(role);
                     setView('menu');
                 }}
@@ -83,6 +83,8 @@ export default function App() {
                         }}
                     />
                 )}
+                {/* NUEVA VISTA PARA CREAR USUARIOS DE LA APP */}
+                {view === 'usuarios' && <CrearUsuariosScreen onBack={() => setView('menu')} />}
             </View>
 
             {/* MODAL PARA EL CARNET DIGITAL */}
@@ -156,15 +158,31 @@ const LoginScreen = ({ onLogin }) => {
     const handleLogin = async () => {
         if (!user || !pass) return Alert.alert("Error", "Ingresa usuario y contraseña");
         setLoading(true);
-        const email = `${user.trim().toLowerCase()}@cafeteria.com`;
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
-        if (error) Alert.alert("Error", "Usuario o contraseña incorrectos");
-        else onLogin(data.session, user.toLowerCase() === 'admin' ? 'admin' : 'portero');
+
+        const cleanUser = user.trim().toLowerCase();
+        const cleanPass = pass.trim();
+
+        console.log("Consultando DB por:", cleanUser, "con clave:", cleanPass);
+
+        const { data, error } = await supabase
+            .from('usuarios_app')
+            .select('*')
+            .eq('usuario', cleanUser)
+            .eq('password', cleanPass)
+            .single();
+
+        if (error) {
+            console.log("Error de Supabase:", error.message); // Esto nos dirá si la tabla no existe
+            Alert.alert("Error", "Usuario o contraseña incorrectos");
+        } else {
+            console.log("Login exitoso, Rol:", data.rol);
+            onLogin(data, data.rol);
+        }
         setLoading(false);
     };
 
     return (
-        <KeyboardAvoidingView 
+        <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={{ flex: 1 }}
         >
@@ -177,34 +195,34 @@ const LoginScreen = ({ onLogin }) => {
 
                     <Text style={styles.loginTitle}>Panel Cafetería</Text>
                     <Text style={styles.loginSubTitle}>Control de Asistencia</Text>
-                    
+
                     {/* Input de Usuario */}
                     <View style={styles.inputWrapper}>
                         <Ionicons name="person-outline" size={20} color="#666" style={styles.inputIcon} />
-                        <TextInput 
-                            placeholder="Usuario" 
-                            style={styles.loginInput} 
-                            onChangeText={setUser} 
-                            autoCapitalize="none" 
-                            placeholderTextColor="#888" 
+                        <TextInput
+                            placeholder="Usuario"
+                            style={styles.loginInput}
+                            onChangeText={setUser}
+                            autoCapitalize="none"
+                            placeholderTextColor="#888"
                         />
                     </View>
 
                     {/* Input de Contraseña */}
                     <View style={styles.inputWrapper}>
                         <Ionicons name="lock-closed-outline" size={20} color="#666" style={styles.inputIcon} />
-                        <TextInput 
-                            placeholder="Contraseña" 
-                            style={styles.loginInput} 
-                            secureTextEntry 
-                            onChangeText={setPass} 
-                            placeholderTextColor="#888" 
+                        <TextInput
+                            placeholder="Contraseña"
+                            style={styles.loginInput}
+                            secureTextEntry
+                            onChangeText={setPass}
+                            placeholderTextColor="#888"
                         />
                     </View>
-                    
-                    <TouchableOpacity 
-                        style={styles.loginButton} 
-                        onPress={handleLogin} 
+
+                    <TouchableOpacity
+                        style={styles.loginButton}
+                        onPress={handleLogin}
                         disabled={loading}
                     >
                         {loading ? (
@@ -237,6 +255,10 @@ const Menu = ({ userRole, setView }) => (
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.card, { backgroundColor: '#1565c0' }]} onPress={() => setView('reportes')}>
                     <Text style={styles.cardText}>📊 Reportes y Exportación </Text>
+                </TouchableOpacity>
+                {/* BOTÓN PARA CREAR ADMINS O PORTEROS */}
+                <TouchableOpacity style={[styles.card, { backgroundColor: '#6200ee' }]} onPress={() => setView('usuarios')}>
+                    <Text style={styles.cardText}>🔐 Crear Usuarios / Roles</Text>
                 </TouchableOpacity>
             </>
         )}
@@ -568,6 +590,82 @@ const ReportesScreen = ({ onBack }) => {
     );
 };
 
+const CrearUsuariosScreen = ({ onBack }) => {
+    const [nuevoUser, setNuevoUser] = useState('');
+    const [nuevoPass, setNuevoPass] = useState('');
+    const [nuevoRol, setNuevoRol] = useState('portero');
+    const [loading, setLoading] = useState(false);
+
+    const crear = async () => {
+        if (!nuevoUser || !nuevoPass) return Alert.alert("Error", "Completa todos los campos");
+        setLoading(true);
+
+        try {
+            const { error } = await supabase
+                .from('usuarios_app')
+                .insert([{
+                    usuario: nuevoUser.trim().toLowerCase(),
+                    password: nuevoPass.trim(),
+                    rol: nuevoRol
+                }]);
+
+            if (error) {
+                Alert.alert("Error", "El usuario ya existe o hubo un problema técnico");
+            } else {
+                Alert.alert("Éxito", `Usuario ${nuevoUser} creado correctamente.`);
+                onBack();
+            }
+        } catch (err) {
+            Alert.alert("Error de conexión");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <View style={{ flex: 1, padding: 20, backgroundColor: '#fff' }}>
+            <Text style={styles.subTitle}>Configuración de Accesos</Text>
+            <TextInput
+                placeholder="Nombre de Usuario"
+                style={styles.input}
+                onChangeText={setNuevoUser}
+                autoCapitalize="none"
+                placeholderTextColor="#888"
+            />
+            <TextInput
+                placeholder="Contraseña"
+                style={styles.input}
+                onChangeText={setNuevoPass}
+                secureTextEntry
+                placeholderTextColor="#888"
+            />
+
+            <Text style={{ marginBottom: 10, fontWeight: 'bold', color: '#555' }}>Selecciona el Rol:</Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
+                <TouchableOpacity
+                    style={[styles.btnMini, nuevoRol === 'portero' && { backgroundColor: '#6200ee' }]}
+                    onPress={() => setNuevoRol('portero')}
+                >
+                    <Text style={{ color: 'white', fontWeight: 'bold' }}>Portero</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={[styles.btnMini, nuevoRol === 'admin' && { backgroundColor: '#aa3bff' }]}
+                    onPress={() => setNuevoRol('admin')}
+                >
+                    <Text style={{ color: 'white', fontWeight: 'bold' }}>Administrador</Text>
+                </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity style={styles.button} onPress={crear} disabled={loading}>
+                {loading ? <ActivityIndicator color="white" /> : <Text style={styles.btnText}>REGISTRAR USUARIO</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.btnVolver} onPress={onBack}>
+                <Text style={styles.btnText}>CANCELAR</Text>
+            </TouchableOpacity>
+        </View>
+    );
+};
+
 // =========================================================
 // 4. ESTILOS (Hoja de estilos completa)
 // =========================================================
@@ -577,113 +675,50 @@ const styles = StyleSheet.create({
     headerTitle: { color: 'white', fontWeight: 'bold' },
     // --- ESTILOS DE LOGIN ---
     center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 30,
-        backgroundColor: '#f8f9fa' // Fondo claro y limpio
+        flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30, backgroundColor: '#f8f9fa' // Fondo claro y limpio
     },
-    title: { 
-    fontSize: 32, 
-    color: '#2e7d32', // Verde como el header
-    fontWeight: '900', 
-    marginBottom: 10,
-    letterSpacing: 1
-},
-    subTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 20 },
-    input: { 
-    backgroundColor: '#ffffff', 
-    color: '#333', 
-    width: '100%', 
-    padding: 18, 
-    borderRadius: 15, // Más redondeado
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    // Sombra suave para que resalte
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-},
-    button: { 
-    backgroundColor: '#2e7d32', 
-    padding: 18, 
-    borderRadius: 15, 
-    alignItems: 'center',
-    width: '100%',
-    marginTop: 10,
-    elevation: 5
-},
-// --- ESTILOS ESPECÍFICOS DE LOGIN (PUNTO 3) ---
+    title: {
+        fontSize: 32, color: '#2e7d32', // Verde como el headerfontWeight: '900', marginBottom: 10,letterSpacing: 1
+    },
+    subTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 20 }, input: {
+        backgroundColor: '#ffffff', color: '#333', width: '100%', padding: 18, borderRadius: 15, // Más redondeado
+        marginBottom: 15, borderWidth: 1, borderColor: '#ddd',
+        // Sombra suave para que resalte
+        elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2,
+    },
+    button: {
+        backgroundColor: '#2e7d32', padding: 18, borderRadius: 15, alignItems: 'center', width: '100%', marginTop: 10, elevation: 5
+    },
+    // --- ESTILOS ESPECÍFICOS DE LOGIN (PUNTO 3) ---
     loginContainer: {
-        flex: 1,
-        backgroundColor: '#ffffff',
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 35,
+        flex: 1, backgroundColor: '#ffffff', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 35,
     },
     loginLogoContainer: {
-        backgroundColor: '#e8f5e9',
-        padding: 20,
-        borderRadius: 100,
-        marginBottom: 20,
+        backgroundColor: '#e8f5e9', padding: 20, borderRadius: 100, marginBottom: 20,
     },
     loginTitle: {
-        fontSize: 30,
-        fontWeight: '900',
-        color: '#1a1a1a',
-        marginBottom: 5,
+        fontSize: 30, fontWeight: '900', color: '#1a1a1a', marginBottom: 5,
     },
     loginSubTitle: {
-        fontSize: 16,
-        color: '#666',
-        marginBottom: 40,
+        fontSize: 16, color: '#666', marginBottom: 40,
     },
     inputWrapper: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#f1f3f5',
-        borderRadius: 15,
-        marginBottom: 15,
-        paddingHorizontal: 15,
-        width: '100%',
-        height: 60,
-        borderWidth: 1,
-        borderColor: '#e9ecef',
+        flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f3f5', borderRadius: 15, marginBottom: 15, paddingHorizontal: 15, width: '100%', height: 60, borderWidth: 1, borderColor: '#e9ecef',
     },
     inputIcon: {
         marginRight: 10,
     },
     loginInput: {
-        flex: 1,
-        color: '#333',
-        fontSize: 16,
+        flex: 1, color: '#333', fontSize: 16,
     },
     loginButton: {
-        backgroundColor: '#2e7d32',
-        width: '100%',
-        height: 60,
-        borderRadius: 15,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginTop: 10,
-        elevation: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 5,
+        backgroundColor: '#2e7d32', width: '100%', height: 60, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginTop: 10, elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 5,
     },
     loginButtonText: {
-        color: 'white',
-        fontSize: 18,
-        fontWeight: 'bold',
-        letterSpacing: 1,
+        color: 'white', fontSize: 18, fontWeight: 'bold', letterSpacing: 1,
     },
     loginFooter: {
-        marginTop: 50,
-        color: '#adb5bd',
-        fontSize: 12,
+        marginTop: 50, color: '#adb5bd', fontSize: 12,
     },
     btnText: { color: 'white', fontWeight: 'bold' },
     card: { backgroundColor: '#2a2a2a', padding: 15, borderRadius: 10, alignItems: 'center', marginBottom: 10 },
