@@ -588,6 +588,7 @@ const ReportesScreen = ({ onBack }) => {
     const [fecha, setFecha] = useState(new Date());
     const [show, setShow] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [filtro, setFiltro] = useState('todos'); 
 
     useEffect(() => { consultar(); }, [fecha]);
 
@@ -595,8 +596,6 @@ const ReportesScreen = ({ onBack }) => {
         setLoading(true);
         const inicio = new Date(fecha); inicio.setHours(0, 0, 0, 0);
         const fin = new Date(fecha); fin.setHours(23, 59, 59, 999);
-
-        // CORRECCIÓN 1: Agregamos 'registrado_por' a la consulta
         const { data } = await supabase.from('asistencia')
             .select('fecha_hora, tipo, registrado_por, trabajadores(nombre_completo, dni, nivel)')
             .gte('fecha_hora', inicio.toISOString())
@@ -607,10 +606,15 @@ const ReportesScreen = ({ onBack }) => {
         setLoading(false);
     };
 
+    // Lógica de filtrado local
+    const registrosAMostrar = registros.filter(r => 
+        filtro === 'todos' ? true : r.tipo === filtro
+    );
+
     const exportarExcel = async () => {
         if (registros.length === 0) return Alert.alert("Aviso", "No hay datos");
         try {
-            // CORRECCIÓN 2: Agregamos el encabezado "Validado Por"
+            // "sep=;" soluciona el problema de las columnas en Excel
             let csv = "sep=;\n\ufeffNombre;DNI;Nivel;Tipo;Fecha;Hora;Validado Por\n";
 
             registros.forEach(r => {
@@ -621,8 +625,6 @@ const ReportesScreen = ({ onBack }) => {
                 const tipo = r.tipo?.toUpperCase() || 'N/A';
                 const fechaTexto = d.toLocaleDateString();
                 const horaTexto = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-                // Agregamos el dato de registrado_por al final de la línea
                 const validadoPor = r.registrado_por || 'Sistema';
 
                 csv += `${nombre};${dni};${nivel};${tipo};${fechaTexto};${horaTexto};${validadoPor}\n`;
@@ -639,9 +641,31 @@ const ReportesScreen = ({ onBack }) => {
     return (
         <View style={{ flex: 1, padding: 20 }}>
             <Text style={[styles.subTitle, { color: '#333' }]}>Reporte de Asistencia</Text>
+            
             <TouchableOpacity style={styles.card} onPress={() => setShow(true)}>
                 <Text style={styles.cardText}>📅 Fecha: {fecha.toLocaleDateString()}</Text>
             </TouchableOpacity>
+
+            {/* --- BLOQUE DE BOTONES DE FILTRO (Faltaba esto) --- */}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                {['todos', 'entrada', 'salida'].map((f) => (
+                    <TouchableOpacity 
+                        key={f}
+                        onPress={() => setFiltro(f)}
+                        style={{
+                            flex: 1,
+                            padding: 8,
+                            borderRadius: 8,
+                            backgroundColor: filtro === f ? '#aa3bff' : '#eee',
+                            alignItems: 'center'
+                        }}
+                    >
+                        <Text style={{ color: filtro === f ? 'white' : '#666', fontWeight: 'bold', textTransform: 'capitalize' }}>
+                            {f}
+                        </Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
 
             {show && (
                 <DateTimePicker value={fecha} mode="date" display="default" onChange={(e, d) => { setShow(false); if (d) setFecha(d); }} />
@@ -650,14 +674,14 @@ const ReportesScreen = ({ onBack }) => {
             <View style={{ flex: 1, marginTop: 15 }}>
                 {loading ? <ActivityIndicator color="#aa3bff" /> : (
                     <ScrollView>
-                        {registros.map((r, i) => (
+                        {/* AQUÍ CAMBIAMOS A registrosAMostrar */}
+                        {registrosAMostrar.map((r, i) => (
                             <View key={i} style={styles.itemLista}>
                                 <View style={{ flex: 1 }}>
                                     <Text style={{ color: 'white', fontWeight: 'bold' }}>{r.trabajadores?.nombre_completo}</Text>
                                     <View style={{ flexDirection: 'row', gap: 10 }}>
                                         <Text style={{ color: '#888', fontSize: 11 }}>{new Date(r.fecha_hora).toLocaleTimeString()}</Text>
-                                        {/* Opcional: Mostrar quién registró en la lista de la app */}
-                                        <Text style={{ color: '#666', fontSize: 11 }}>Registrado por: {r.registrado_por || 'Admin'}</Text>
+                                        <Text style={{ color: '#666', fontSize: 11 }}>By: {r.registrado_por || 'Admin'}</Text>
                                     </View>
                                 </View>
                                 <Text style={{ color: r.tipo === 'entrada' ? '#4CAF50' : '#FF9800', fontWeight: 'bold' }}>{r.tipo.toUpperCase()}</Text>
