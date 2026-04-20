@@ -162,23 +162,39 @@ const LoginScreen = ({ onLogin }) => {
         const cleanUser = user.trim().toLowerCase();
         const cleanPass = pass.trim();
 
-        console.log("Consultando DB por:", cleanUser, "con clave:", cleanPass);
+        try {
+            // 1. Buscamos primero si el usuario existe para obtener su sal (salt) y verificar
+            // Utilizamos un filtro de SQL para que Supabase compare el hash
+            const { data, error } = await supabase
+                .from('usuarios_app')
+                .select('*')
+                .eq('usuario', cleanUser)
+                .single();
 
-        const { data, error } = await supabase
-            .from('usuarios_app')
-            .select('*')
-            .eq('usuario', cleanUser)
-            .eq('password', cleanPass)
-            .single();
+            if (error || !data) {
+                setLoading(false);
+                return Alert.alert("Error", "Usuario no encontrado");
+            }
 
-        if (error) {
-            console.log("Error de Supabase:", error.message); // Esto nos dirá si la tabla no existe
-            Alert.alert("Error", "Usuario o contraseña incorrectos");
-        } else {
-            console.log("Login exitoso, Rol:", data.rol);
-            onLogin(data, data.rol);
+            // 2. Usamos una pequeña "trampa" legal de SQL para validar:
+            // Consultamos si existe el usuario cuya contraseña coincida con el hash
+            const { data: isValid, error: authError } = await supabase
+                .rpc('verificar_password', {
+                    p_usuario: cleanUser,
+                    p_pass: cleanPass
+                });
+
+            if (authError || !isValid) {
+                Alert.alert("Error", "Contraseña incorrecta");
+            } else {
+                console.log("Login seguro exitoso. Rol:", data.rol);
+                onLogin(data, data.rol);
+            }
+        } catch (err) {
+            Alert.alert("Error", "Error de conexión");
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     return (
@@ -597,30 +613,29 @@ const CrearUsuariosScreen = ({ onBack }) => {
     const [loading, setLoading] = useState(false);
 
     const crear = async () => {
-        if (!nuevoUser || !nuevoPass) return Alert.alert("Error", "Completa todos los campos");
-        setLoading(true);
+    if (!nuevoUser || !nuevoPass) return Alert.alert("Error", "Completa todos los campos");
+    setLoading(true);
+    
+    try {
+        // Llamamos a la función segura que creaste en el paso 1 (registrar_usuario_seguro)
+        const { error } = await supabase.rpc('registrar_usuario_seguro', {
+            p_usuario: nuevoUser.trim().toLowerCase(),
+            p_password: nuevoPass.trim(),
+            p_rol: nuevoRol
+        });
 
-        try {
-            const { error } = await supabase
-                .from('usuarios_app')
-                .insert([{
-                    usuario: nuevoUser.trim().toLowerCase(),
-                    password: nuevoPass.trim(),
-                    rol: nuevoRol
-                }]);
-
-            if (error) {
-                Alert.alert("Error", "El usuario ya existe o hubo un problema técnico");
-            } else {
-                Alert.alert("Éxito", `Usuario ${nuevoUser} creado correctamente.`);
-                onBack();
-            }
-        } catch (err) {
-            Alert.alert("Error de conexión");
-        } finally {
-            setLoading(false);
+        if (error) {
+            Alert.alert("Error", "El usuario ya existe o hubo un error");
+        } else {
+            Alert.alert("Éxito", "Usuario creado con encriptación");
+            onBack();
         }
-    };
+    } catch (err) {
+        Alert.alert("Error de conexión");
+    } finally {
+        setLoading(false);
+    }
+};
 
     return (
         <View style={{ flex: 1, padding: 20, backgroundColor: '#fff' }}>
