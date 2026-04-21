@@ -1,50 +1,90 @@
-# Welcome to your Expo app 👋
+# 📱 App Portero - Control de Asistencia con QR
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplicación móvil desarrollada con **React Native (Expo)** que permite gestionar el control de asistencia mediante códigos QR para personal (porteros y administradores).
 
-## Get started
+---
 
-1. Install dependencies
+## 🚀 Funcionalidades
 
-   ```bash
-   npm install
-   ```
+* 📷 Escaneo de códigos QR para registrar asistencia
+* 👤 Registro de ingresos por trabajador
+* 📊 Visualización de asistencia diaria
+* 📅 Reportes por fechas (diario, semanal y mensual)
+* ☁️ Sincronización con base de datos en Supabase
+* 📱 Funciona en dispositivos móviles
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## 🛠️ Tecnologías utilizadas
 
-In the output, you'll find options to open the app in a
+* ⚛️ React Native (Expo)
+* 🟢 JavaScript / TypeScript
+* 🔥 Supabase (Base de datos y backend)
+* 📷 Expo Camera (lector QR)
+* 🔄 React Navigation
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+---
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 📦 Instalación
 
-## Get a fresh project
-
-When you're ready, run:
+1. Clonar el repositorio:
 
 ```bash
-npm run reset-project
+git clone https://github.com/TU_USUARIO/app-portero.git
+cd app-portero
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+2. Instalar dependencias:
 
-## Learn more
+```bash
+npm install
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+3. Crear archivo `.env`:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```env
+EXPO_PUBLIC_SUPABASE_URL=TU_URL
+EXPO_PUBLIC_SUPABASE_ANON_KEY=TU_KEY
+```
 
-## Join the community
+4. Ejecutar el proyecto:
 
-Join our community of developers creating universal apps.
+```bash
+npx expo start
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+---
+
+## 📱 Capturas de pantalla
+
+*(Agrega aquí imágenes de tu app)*
+
+---
+
+## 🔐 Variables de entorno
+
+Este proyecto utiliza variables de entorno para proteger las credenciales:
+
+* `EXPO_PUBLIC_SUPABASE_URL`
+* `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+
+---
+
+## 📌 Estado del proyecto
+
+🚧 En desarrollo / Mejoras continuas
+
+---
+
+## 👨‍💻 Autor
+
+**Renzo Mc**
+Estudiante de Ingeniería de Sistemas
+
+---
+
+## 💡 Notas
+
+Este proyecto fue desarrollado como parte de aprendizaje y práctica en desarrollo móvil y gestión de asistencia con tecnología QR.
+
+---
