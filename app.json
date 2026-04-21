@@ -14,7 +14,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#2e7d32",
+        "backgroundColor": "#eee",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "package": "com.cafeteria.asistencia",
