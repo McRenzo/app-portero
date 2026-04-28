@@ -25,11 +25,34 @@ import { supabase } from './supabaseClient';
 
 import { Ionicons } from '@expo/vector-icons'; // Iconos estándar de Expo
 import { Keyboard, KeyboardAvoidingView, Platform, TouchableWithoutFeedback } from 'react-native';
+import * as Updates from 'expo-updates'; // 1. Importar la librería
 
 // =========================================================
 // 2. COMPONENTE PRINCIPAL (App)
 // =========================================================
 export default function App() {
+    useEffect(() => {
+    async function onFetchUpdateAsync() {
+      if (__DEV__) return; // Evita que busque actualizaciones mientras programas
+      
+      try {
+        const update = await Updates.checkForUpdateAsync();
+
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          Alert.alert(
+            "Actualización disponible",
+            "Se han aplicado mejoras. La app se reiniciará para mostrar los cambios.",
+            [{ text: "Aceptar", onPress: async () => await Updates.reloadAsync() }]
+          );
+        }
+      } catch (error) {
+        console.log(`Error al buscar actualizaciones: ${error}`);
+      }
+    }
+
+    onFetchUpdateAsync();
+  }, []);
     const [session, setSession] = useState(null); // Ahora guardaremos el objeto del usuario aquí
     const [userRole, setUserRole] = useState(null);
     const [view, setView] = useState('login');
